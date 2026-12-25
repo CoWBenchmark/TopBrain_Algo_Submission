@@ -5,7 +5,7 @@ With a few lines of code, you can modify this repo to generate the Docker contai
 
 ## Important Notes
 
-* **Compatible with the TopAneu template:** This submission template uses the same input interface as the TopaNeu submission template, allowing participants to **migrate their existing `inference.py` directly with no changes** to the inference logic.
+* **Input interface compatible with the TopAneu template:** This submission template uses the same input interface as the TopaNeu submission template, allowing participants to **migrate their existing `inference.py` directly with no changes** to the inference logic.
 
 * **If you want more flexibility (i.e. customize this repo beyond `inference.py` file or not using this template repo at all)**, then simply ensure that your docker container can:
   1. read from the input interface that supplies **one `.mha` image**:
@@ -14,9 +14,15 @@ With a few lines of code, you can modify this repo to generate the Docker contai
         >
         > Head CT Angiography (Image) at **`/input/images/head-ct-angio/<uuid>.mha`**
 
-  2. write to the output interface **one `.mha` segmentation mask**:
+  2. write to the output interface
+
+    * **Task-1 -> one `.mha` segmentation mask**:
 
         > Vessel Segmentation to **`/output/images/extended-head-angio-segmentation/<uuid>.mha`**
+
+    * **Task-2 -> one `.json` detection JSON**:
+
+        > Stenosis Detection to **`/output/head-vessel-stenosis-detection.json`**
 
 * **If you are new to the GC submission system**, we recommend that you clone this repo locally and use it as a template, **which only requires a few simple steps to build a submission container!**
 The steps are easily done, and you just follow the `TODO` in one file!
@@ -31,9 +37,11 @@ The steps are easily done, and you just follow the `TODO` in one file!
   For more information on **using this repo as a template, please refer to [Use This Repo as a Template](#use-this-repo-as-a-template)** below.
 
 
-* **Submission portal links**. We have two submission portals for TA36 track: one submission portal for the validation phase, and one for the final-test phase:
-    * Submit to [Validation TA36 Track](https://topbrain2026.grand-challenge.org/evaluation/validation-ta36-seg/submissions/create/)
-    * Submit to [Final Test TA36 Track](https://topbrain2026.grand-challenge.org/evaluation/finaltest-ta36-seg/submissions/create/)
+* **Submission portal links**. We have four submission portals for TB56 track (Task-1) and stenosis-detection track (Task-2), each with one portal for the validation phase and one for the final-test phase:
+    * Submit to [Validation TB56 Track](https://topbrain2026.grand-challenge.org/evaluation/validation-tb56-seg/submissions/create/)
+    * Submit to [Final Test TB56 Track](https://topbrain2026.grand-challenge.org/evaluation/finaltest-tb56-seg/submissions/create/)
+    * Submit to [Validation Stenosis-Det Track](https://topbrain2026.grand-challenge.org/evaluation/validation-stenosis-det/submissions/create/)
+    * Submit to [Final Test Stenosis-Det Track](https://topbrain2026.grand-challenge.org/evaluation/finaltest-stenosis-det/submissions/create/)
 
     Please use the validation submission portals to make sure your docker containers work as intended.
     You can submit to validation phases with a daily limit until they close.
@@ -49,7 +57,23 @@ You can adapt the `inference.py` file. We have marked the most relevant parts yo
 
 For each test case, the output of your algorithm must be a SimpleITK Image file with the same shape, orientation, and spacing as the input image.
 
-Simply do the following 2 `TODO`s in the `inference.py` file:
+Simply do the following **3** `TODO`s in the `inference.py` file:
+
+Firstly, specify which task you are submitting to, whether it is the task-1 for vessel segmentation or task-2 for stenosis detection:
+
+```python
+#######################################################################################
+# TODO-0:
+# Select your submission task:
+#   1 = VESSEL_SEGMENTATION
+TASK = Task.VESSEL_SEGMENTATION 
+#   2 = STENOSIS_DETECTION
+TASK = Task.STENOSIS_DETECTION
+# END OF TODO-0
+#######################################################################################
+```
+
+Next, tell us if you use pytorch:
 
 ```python
 #######################################################################################
@@ -61,25 +85,23 @@ do_you_use_pytorch_cuda = False  # True or False
 ```
 
 Then, in the `infer_ct()` and `infer_mr()` functions, implement your inference algorithm there, and whatever you do,
-**just return us a `SimpleITK.Image` file** of the same geometry as the input image. We will handle the rest of the file conversion and output saving etc from there onwards.
+**just return us a `SimpleITK.Image` file** of the same geometry as the input image for segmentation task, **or a `JSON` file for stenosis detection**. We will handle the rest of the file conversion and output saving etc from there onwards.
 
 ```python
 #######################################################################################
 # TODO-2:
-def infer_ct(img: sitk.Image) -> sitk.Image:
+def infer_ct(img: sitk.Image) -> sitk.Image | dict:
     """Runs inference on CTA images"""
-...
-    # Copies the Origin, Spacing, and Direction from the source image
-    res.CopyInformation(img)
-
+    # You are free to change everything! Just return to us
+    #   > for task-1, a SimpleITK Image for the mask
+    #   > for task-2, a JSON for the detection
     return res
 
-def infer_mr(img: sitk.Image) -> sitk.Image:
+def infer_mr(img: sitk.Image) -> sitk.Image | dict:
     """Runs inference on MRA images"""
-...
-    # Copies the Origin, Spacing, and Direction from the source image
-    res.CopyInformation(img)
-
+    # You are free to change everything! Just return to us
+    #   > for task-1, a SimpleITK Image for the mask
+    #   > for task-2, a JSON for the detection
     return res
 
 # END OF TODO-2
@@ -111,7 +133,7 @@ Alternatively, you can upload your method's model separately from the container 
 
 #### **Test your container!**
 
-**Highly recommended to test your container by `bash test_run.sh` locally**. This will mimic the GC docker running environment and input to your docker container any mha files you provide in the `./test/input` folder. It will check the output predictions against what you provide in `./test/expected_output/`:
+**Highly recommended to test your container by `bash ./test_run.sh <1|2>  (task 1 = segmentation, 2 = detection ; required)` locally**. This will mimic the GC docker running environment and input to your docker container any mha files you provide in the `./test/input` folder. It will check the output predictions against what you provide in `./test/expected_output/`:
 
 ```bash
 ################
@@ -119,13 +141,16 @@ Alternatively, you can upload your method's model separately from the container 
 # TODO: Provide the expected output segmentation mask of your algorithm in ./test/expected_output/
 # TODO: In the python code snippet below change the following if necessary:
 
-if [[ "$interface_dir" == "interf0" ]]; then
+  if [[ "$interface_dir" == "interf0" ]]; then
     EXPECTED_SEG_MASK="expected_output_dummy_mra.mha"
-elif [[ "$interface_dir" == "interf1" ]]; then
+    EXPECTED_DET_JSON="expected_output_dummy_mra.json"
+  else
     EXPECTED_SEG_MASK="expected_output_dummy_cta.mha"
+    EXPECTED_DET_JSON="expected_output_dummy_cta.json"
+  fi
 ################
 
-bash test_run.sh
+bash ./test_run.sh <1|2>
 ```
 
 **Change the input test images in `test/input/`, and the expected output in `test/expected_output/` to validate your algorithm works in the form of a Docker container**.

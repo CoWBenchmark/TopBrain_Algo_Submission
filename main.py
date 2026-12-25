@@ -7,7 +7,7 @@ main.py serves as the entrypoint for the docker container.
 
 To run the container locally, you can call the following bash script:
 
-  bash ./test_run.sh
+  bash ./test_run.sh <1|2>  (task 1 = segmentation, 2 = detection ; required)
 
 This will start the inference and reads from ./test/input and writes to ./test/output
 
@@ -27,7 +27,10 @@ from pathlib import Path
 
 import numpy as np
 import SimpleITK
-from inference import do_you_use_pytorch_cuda, infer_ct, infer_mr
+from inference import TASK, do_you_use_pytorch_cuda, infer_ct, infer_mr
+
+print(f"user TASK = {TASK}")
+assert TASK in (1, 2), f"invalid task {TASK}, only 1 or 2"
 
 print(f"user algo use torch cuda = {do_you_use_pytorch_cuda}")
 
@@ -79,16 +82,26 @@ def interf_ct_handler():
         location=INPUT_PATH / "images/head-ct-angio",
     )
 
-    output_seg_sitkimg = infer_ct(input_head_ct_angiography)
+    res = infer_ct(input_head_ct_angiography)
 
-    check_image_mask_geometry(input_head_ct_angiography, output_seg_sitkimg)
+    if TASK == 1:
+        assert check_image_mask_geometry(input_head_ct_angiography, res)
 
-    # Save your output
+        # Save your output
 
-    write_image_file(
-        location=OUTPUT_PATH / "images/extended-head-angio-segmentation",
-        image=output_seg_sitkimg,
-    )
+        write_image_file(
+            location=OUTPUT_PATH / "images/extended-head-angio-segmentation",
+            image=res,
+        )
+
+    else:
+        assert check_det_dict_format(res)
+
+        # save the stenosis detection dict to a JSON
+        # interface: /output/head-vessel-stenosis-detection.json
+        write_json_file(
+            location=OUTPUT_PATH / "head-vessel-stenosis-detection.json", res_dict=res
+        )
 
     return 0
 
@@ -100,16 +113,26 @@ def interf_mr_handler():
         location=INPUT_PATH / "images/head-mr-angio",
     )
 
-    output_seg_sitkimg = infer_mr(input_head_mr_angiography)
+    res = infer_mr(input_head_mr_angiography)
 
-    check_image_mask_geometry(input_head_mr_angiography, output_seg_sitkimg)
+    if TASK == 1:
+        assert check_image_mask_geometry(input_head_mr_angiography, res)
 
-    # Save your output
+        # Save your output
 
-    write_image_file(
-        location=OUTPUT_PATH / "images/extended-head-angio-segmentation",
-        image=output_seg_sitkimg,
-    )
+        write_image_file(
+            location=OUTPUT_PATH / "images/extended-head-angio-segmentation",
+            image=res,
+        )
+
+    else:
+        assert check_det_dict_format(res)
+
+        # save the stenosis detection dict to a JSON
+        # interface: /output/head-vessel-stenosis-detection.json
+        write_json_file(
+            location=OUTPUT_PATH / "head-vessel-stenosis-detection.json", res_dict=res
+        )
 
     return 0
 
@@ -143,7 +166,7 @@ def load_image_file(*, location):
 
 def write_image_file(*, location, image):
     # Save your output
-    print("Saving output...")
+    print(f"Saving output... to {location}")
 
     location.mkdir(parents=True, exist_ok=True)
 
@@ -153,6 +176,19 @@ def write_image_file(*, location, image):
         location / f"output{suffix}",
         useCompression=True,
     )
+    print("Done!")
+
+
+def write_json_file(*, location, res_dict):
+    # Save your output
+    print(f"Saving output... to {location}")
+
+    location.parent.mkdir(parents=True, exist_ok=True)
+
+    with open(location, "w", encoding="utf-8") as f:
+        f.write(json.dumps(res_dict, indent=4))
+
+    assert location.is_file()
     print("Done!")
 
 
@@ -180,6 +216,15 @@ def check_image_mask_geometry(image, mask, atol=1e-5):
     print("  direction:", mask.GetDirection())
 
     return all(checks.values())
+
+
+def check_det_dict_format(data):
+    return (
+        isinstance(data, dict)
+        and set(data.keys()) == {"stenoses", "missing"}
+        and isinstance(data["stenoses"], list)
+        and isinstance(data["missing"], list)
+    )
 
 
 if __name__ == "__main__":

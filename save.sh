@@ -6,7 +6,7 @@ set -e
 SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 
 # Set default container name
-container_tag="topbrain_algo_docker_ta36_seg"
+container_tag="topbrain_algo_docker_which_task"
 
 # Check if an argument is provided
 if [ "$#" -eq 1 ]; then

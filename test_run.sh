@@ -4,7 +4,14 @@
 set -e
 
 SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
-DOCKER_TAG="topbrain_algo_docker_ta36_seg"
+
+# Usage: ./test_run.sh <1|2>  (task 1 = segmentation, 2 = detection ; required)
+TASK="$1"
+case "$TASK" in
+  1) DOCKER_TAG="topbrain_algo_docker_task1_seg" ;;  # adjust as needed
+  2) DOCKER_TAG="topbrain_algo_docker_task2_det" ;;  # adjust as needed
+  *) echo "Usage: $0 <1|2>" >&2; exit 1 ;;
+esac
 DOCKER_NOOP_VOLUME="${DOCKER_TAG}-volume"
 
 INPUT_DIR="${SCRIPT_DIR}/test/input"
@@ -154,7 +161,8 @@ echo
 # Test if the docker outputs match the expected outputs in ./test/expected_output/
 ###################################################################################
 
-run_output_compare_with_expected() {
+# Task 1: segmentation mask
+run_mask_compare_with_expected() {
   local interface_dir="$1"
 
   echo "=+= Comparing outputs on ${interface_dir}"
@@ -163,16 +171,6 @@ run_output_compare_with_expected() {
   echo "##### Test 2 >>> segmentation mask check"
   # Compare the segmentation output from Docker with the expected segmentation mask
   # TODO: Provide the expected output segmentation mask of your algorithm in ./test/expected_output/
-  # TODO: In the python code snippet below change the following if necessary:
-
-  if [[ "$interface_dir" == "interf0" ]]; then
-      EXPECTED_SEG_MASK="expected_output_dummy_mra.mha"
-  elif [[ "$interface_dir" == "interf1" ]]; then
-      EXPECTED_SEG_MASK="expected_output_dummy_cta.mha"
-  else
-      echo "Unknown interface: $interface_dir" >&2
-      return 1
-  fi
 
   docker run --rm \
           --volume "$OUTPUT_DIR":/output \
@@ -205,9 +203,63 @@ else:
   echo
 }
 
-run_output_compare_with_expected "interf0"
+# Task 2: JSON output
+run_json_compare_with_expected() {
+  local interface_dir="$1"
 
-run_output_compare_with_expected "interf1"
+  echo "=+= Comparing outputs on ${interface_dir}"
+
+  echo "#################################################"
+  echo "##### Test 2 >>> JSON output check"
+  # Compare the JSON output from Docker with the expected JSON
+  # TODO: Provide the expected output JSON of your algorithm in ./test/expected_output/
+
+  local OUTPUT_JSON="head-vessel-stenosis-detection.json"
+
+  docker run --rm \
+          --volume "$OUTPUT_DIR":/output \
+          --volume $SCRIPT_DIR/test/expected_output/:/expected_output/ \
+          biocontainers/simpleitk:v1.0.1-3-deb-py3_cv1 python3 -c """
+import os
+import json
+
+output_path = '/output/${interface_dir}/${OUTPUT_JSON}'
+print(f'{output_path} isfile? ', os.path.isfile(output_path))
+expected_output_path = '/expected_output/${EXPECTED_DET_JSON}'
+print(f'{expected_output_path} isfile? ', os.path.isfile(expected_output_path))
+
+with open(output_path) as f:
+    output = json.load(f)
+with open(expected_output_path) as f:
+    expected_output = json.load(f)
+
+if output == expected_output:
+    print('[Success] JSON identical, Test 2 passed!')
+else:
+    print(f'output = {output}')
+    print(f'expected_output = {expected_output}')
+    print('[FAIL] JSON differs, Test 2 has FAILED!')
+"""
+  echo "#################################################"
+  echo
+}
+
+# TODO: In the python code snippet below change the following if necessary:
+for interface_dir in interf0 interf1; do
+  if [[ "$interface_dir" == "interf0" ]]; then
+    EXPECTED_SEG_MASK="expected_output_dummy_mra.mha"
+    EXPECTED_DET_JSON="expected_output_dummy_mra.json"
+  else
+    EXPECTED_SEG_MASK="expected_output_dummy_cta.mha"
+    EXPECTED_DET_JSON="expected_output_dummy_cta.json"
+  fi
+
+  if [[ "$TASK" == "1" ]]; then
+    run_mask_compare_with_expected "$interface_dir"
+  else
+    run_json_compare_with_expected "$interface_dir"
+  fi
+done
 
 
 
