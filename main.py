@@ -97,6 +97,10 @@ def interf_ct_handler():
     else:
         assert check_det_dict_format(res)
 
+        # `location` is optional for our evaluation, but required by the
+        # Grand Challenge output schema
+        res = add_dummy_locations(res)
+
         # save the stenosis detection dict to a JSON
         # interface: /output/head-vessel-stenosis-detection.json
         write_json_file(
@@ -127,6 +131,10 @@ def interf_mr_handler():
 
     else:
         assert check_det_dict_format(res)
+
+        # `location` is optional for our evaluation, but required by the
+        # Grand Challenge output schema
+        res = add_dummy_locations(res)
 
         # save the stenosis detection dict to a JSON
         # interface: /output/head-vessel-stenosis-detection.json
@@ -177,6 +185,21 @@ def write_image_file(*, location, image):
         useCompression=True,
     )
     print("Done!")
+
+
+def add_dummy_locations(res: dict) -> dict:
+    """Grand Challenge's output schema requires `location` for every stenosis,
+    although our evaluation ignores it. Fill in a placeholder if missing."""
+    DUMMY_LOCATION = [0, 0, 0]
+    return {
+        **res,
+        "stenoses": [
+            s
+            if s.get("location") is not None
+            else {**s, "location": list(DUMMY_LOCATION)}
+            for s in res.get("stenoses", [])
+        ],
+    }
 
 
 def write_json_file(*, location, res_dict):
